@@ -1,0 +1,1 @@
+CREATE TABLE usage_limits (bucket TEXT PRIMARY KEY, total INTEGER NOT NULL, expires INTEGER NOT NULL);

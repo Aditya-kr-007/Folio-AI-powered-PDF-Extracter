@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+backend/worker/.openai/hosting.json
+.venv/
+venv/
+__pycache__/
+*.log
+*.pdf
+!tests/fixtures/test.pdf
+logs/
+artifacts/
+node_modules/
+dist/
+.cache/
+.pytest_cache/
+qdrant_storage/

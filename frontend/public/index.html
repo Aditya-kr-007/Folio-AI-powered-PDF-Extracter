@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Folio · PDF workspace</title>
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>
+</head>
+<body>
+<aside>
+<h1><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path fill="#b3a2ff" d="M2 8 16 2v24L2 32z"/><path fill="#faf9ff" d="m19 2 13 6v10l-13-6zm0 13 9 4v9l-9-4z"/></svg>Folio</h1>
+<button id="add">＋ &nbsp; Add PDFs</button><input hidden id="files" type="file" accept=".pdf" multiple>
+<small>LIBRARY <span id="count"></span></small>
+<div id="library"></div>
+<p id="status" role="status"></p>
+<footer>15 MB · 250 pages per PDF<br>PDFs stay in this tab. With AI on, your question and selected passages go through Folio to Google Gemini.</footer>
+</aside>
+<main>
+<header><strong>Folio</strong><button id="settings" aria-pressed="true" title="Toggle AI answers">AI on</button><button id="clear">↻ &nbsp; New chat</button></header>
+<section id="thread" aria-live="polite">
+<div id="intro">
+<svg width="135" height="108" viewBox="0 0 150 120" aria-hidden="true">
+<g stroke-linejoin="round" stroke-width="2"><path fill="#d6cffc" stroke="#a89ae9" d="m18 72 65-27 48 26v13l-65 28-48-27z"/>
+<path fill="#8066df" stroke="#654ac8" d="m18 63 65-27 48 26v13l-65 28-48-27z"/>
+<path fill="#fff" stroke="#9785df" d="m18 52 65-27 48 26v13l-65 28-48-27z"/>
+<path fill="#f3efff" stroke="#9785df" d="m18 52 65-27 48 26-65 28z"/>
+<path stroke="#8266de" stroke-linecap="round" stroke-width="4" d="m51 52 31-13m-21 19 26-11m-15 16 15-6"/>
+<path fill="#8266de" d="M119 0q0 20 19 21-19 1-19 21-1-20-20-21 19-1 20-21M32 16q0 10 10 11-10 0-10 11-1-11-11-11 10-1 11-11"/></g></svg>
+<h2>Ask your documents</h2><p id="hint">Add a PDF to get answers with page references.</p>
+<div id="ideas"><button>Summarize the main points</button><button>What projects are in my résumé?</button></div>
+</div>
+</section>
+<form><div id="scope"></div><div class="entry"><textarea aria-label="Question" maxlength="2000" rows="2" placeholder="Ask a question about your PDFs…"></textarea><button id="send" aria-label="Send question">↑</button></div></form>
+<div class="note">Gemini uses selected passages. Check answers against the excerpts.</div>
+</main></body></html>
