@@ -1,18 +1,19 @@
 import "./compat.js";
-import {getDocument, GlobalWorkerOptions} from "./pdf.js";
+import {getDocument, GlobalWorkerOptions, OPS} from "./pdf.js";
 GlobalWorkerOptions.workerSrc = new URL("./worker.js", import.meta.url).href;
 const library = new Map();
 let enabled = true;
 export const setAI = value => { enabled = value; };
 export const aiEnabled = () => enabled;
 
-async function add(file) {
+async function add(file, progress = () => {}) {
   if (file.size > 15 * 1024 * 1024) throw Error("Maximum file size is 15 MB.");
   const bytes = await file.arrayBuffer();
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   const id = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
   if (library.has(id)) return {id, duplicate:true};
   const task = getDocument({data:bytes, isEvalSupported:false, useSystemFonts:true});
+  let reader;
   try {
     const pdf = await task.promise;
     if (pdf.numPages > 250) throw Error("Maximum 250 pages per file.");
@@ -20,7 +21,19 @@ async function add(file) {
     for (let page = 1; page <= pdf.numPages; page++) {
       const sheet = await pdf.getPage(page);
       const {items} = await sheet.getTextContent();
-      const text = items.map(i => (i.str || "") + (i.hasEOL ? "\n" : " ")).join("").trim();
+      let text = items.map(i => (i.str || "") + (i.hasEOL ? "\n" : " ")).join("").trim();
+      if (text.length < 60) {
+        const images = [OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject];
+        if (!text || (await sheet.getOperatorList()).fnArray.some(op => images.includes(op))) {
+          progress("Reading image text · Page " + page + " of " + pdf.numPages);
+          if (!reader) {
+            const {createReader} = await import("./scan.js");
+            reader = await createReader();
+          }
+          const extra = await reader.read(sheet);
+          if (extra && !text.includes(extra)) text = (text + "\n" + extra).trim();
+        }
+      }
       sheet.cleanup();
       for (let i = 0; i < text.length; i += 1050) {
         const part = text.slice(i, i+1250).trim();
@@ -29,11 +42,12 @@ async function add(file) {
         if (i + 1250 >= text.length) break;
       }
     }
-    if (!parts.length) throw Error("No text detected. Run OCR first.");
+    if (!parts.length) throw Error("No readable text found after OCR.");
     if (library.has(id)) return {id, duplicate:true};
     library.set(id, {id, name:file.name, pages:pdf.numPages, parts});
     return {id};
   } finally {
+    if (reader) await reader.close();
     await task.destroy();
   }
 }
@@ -58,8 +72,19 @@ function retrieve(question, document) {
   if (aiEnabled() && /summari[sz]|overview|main points/i.test(question) && parts.length > 10) {
     return Array.from({length:10}, (_, i) => parts[Math.round(i*(parts.length-1)/9)]);
   }
-  return scores.filter(r => aiEnabled() || r.score > 0).sort((a,b) => b.score-a.score)
-    .slice(0, aiEnabled() ? 10 : 5).map(r => r.part);
+  const ranked = scores.filter(r => aiEnabled() || r.score > 0).sort((a,b) => b.score-a.score);
+  const selected = new Set();
+  for (const {part, score} of ranked) {
+    selected.add(part);
+    // Include an example immediately after a matching title in the same document.
+    if (score && part.text.length <= 75) {
+      const doc = [...library.values()].find(d => d.parts.includes(part));
+      const next = doc.parts.find(p => p.page === part.page + 1);
+      if (next) selected.add(next);
+    }
+    if (selected.size >= 10) break;
+  }
+  return [...selected].slice(0, aiEnabled() ? 10 : 5);
 }
 
 async function generate(question, sources) {
@@ -81,7 +106,7 @@ async function generate(question, sources) {
 
 export async function api(path, options = {}) {
   if (options.method === "DELETE") return library.delete(path.split("/")[1]);
-  if (path === "documents") return options.body ? add(options.body.get("file")) : [...library.values()];
+  if (path === "documents") return options.body ? add(options.body.get("file"), options.progress) : [...library.values()];
   const {question, document} = JSON.parse(options.body);
   if (path === "general") return generate(question);
   const sources = retrieve(question, document);

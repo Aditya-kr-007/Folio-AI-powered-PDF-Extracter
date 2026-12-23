@@ -1,6 +1,8 @@
 """Read uploaded PDFs, split each page with LangChain, and index the chunks."""
 import asyncio
 import hashlib
+import json
+import subprocess
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID
@@ -10,7 +12,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
 from . import gemini, vector_store
-from .server import MAX_PDF_BYTES
+from .server import MAX_PDF_BYTES, ROOT
 
 uploads = asyncio.Semaphore(2)
 pending = set()
@@ -51,6 +53,20 @@ async def index_new_document(document_id, name, data):
     return dict(info, duplicate=False)
 
 
+def read_screenshots(data, page_numbers):
+    """Send only the requested page numbers to the local Node OCR helper."""
+    try:
+        result = subprocess.run(
+            ["node", str(ROOT / "frontend" / "ocr.mjs"), json.dumps(page_numbers)],
+            input=data, capture_output=True, check=True, timeout=600,
+        )
+        return json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        raise HTTPException(
+            503, "OCR failed. Check Node.js and run npm ci --prefix frontend."
+        ) from None
+
+
 def extract(data):
     if not data.startswith(b"%PDF-"):
         raise HTTPException(422, "Invalid PDF header.")
@@ -64,8 +80,22 @@ def extract(data):
         pages = len(reader.pages)
         if pages > 250:
             raise HTTPException(413, "Choose a PDF with at most 250 pages.")
+        texts = []
+        scan_pages = []
         for page_number, page in enumerate(reader.pages, start=1):
-            text = page.extract_text()
+            text = page.extract_text().strip()
+            texts.append(text)
+            if not text or (len(text) < 60 and len(page.images)):
+                scan_pages.append(page_number)
+
+        if scan_pages:
+            recognized = read_screenshots(data, scan_pages)
+            for number in scan_pages:
+                extra = recognized.get(str(number), "")
+                if extra and extra not in texts[number - 1]:
+                    texts[number - 1] = (texts[number - 1] + "\n" + extra).strip()
+
+        for page_number, text in enumerate(texts, start=1):
             for chunk in splitter.split_text(text):
                 chunks.append((page_number, chunk))
             if len(chunks) > 400:
@@ -75,5 +105,5 @@ def extract(data):
     except Exception:
         raise HTTPException(422, "Unable to read this PDF.") from None
     if not chunks:
-        raise HTTPException(422, "No selectable text. Run OCR before uploading.")
+        raise HTTPException(422, "No readable text found after OCR.")
     return pages, chunks

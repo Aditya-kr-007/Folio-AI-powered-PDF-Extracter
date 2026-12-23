@@ -64,7 +64,9 @@ $("#files").onchange = async event => {
       try {
         const body = new FormData();
         body.append("file", file);
-        const info = await api("documents", {method:"POST", body});
+        const info = await api("documents", {method:"POST", body,
+          progress: message => { statusLine.textContent = message; }
+        });
         uploadedId = info.id;
         if (info.duplicate) duplicates++;
       } catch (e) { errors.push(file.name + " — " + e.message); }
@@ -93,31 +95,40 @@ input.onkeydown = event => {
     $("form").requestSubmit();
   }
 };
+// Group only cited pages. Never fill in a gap between non-consecutive pages.
+function pageLabel(pages) {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  const ranges = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = sorted[i];
+    while (sorted[i + 1] === sorted[i] + 1) i++;
+    ranges.push(start === sorted[i] ? String(start) : start + "–" + sorted[i]);
+  }
+  return (sorted.length === 1 ? "page " : "pages ") + ranges.join(", ");
+}
+
 function showSources(reply, sources) {
   const list = el("div", "", "sources");
-  list.append(el("strong", sources.length === 1 ? "Supporting page" : "Supporting pages"));
+  const documents = new Map();
+  for (const source of sources) {
+    if (!documents.has(source.name)) documents.set(source.name, []);
+    documents.get(source.name).push(source.page);
+  }
+  for (const [name, pages] of documents) {
+    const line = el("div", "", "source-line");
+    line.append(el("strong", "Source: "), document.createTextNode(name + ", " + pageLabel(pages)));
+    list.append(line);
+  }
+  const details = el("details", "");
+  details.append(el("summary", "View supporting excerpts"));
   for (const {name, page, text} of sources) {
     const card = el("figure", "", "source");
     const caption = el("figcaption", "");
     caption.append(el("strong", name), el("span", "Page " + page));
-    const quote = el("blockquote", text);
-    card.append(caption, quote);
-    if (text.length > 260) {
-      const preview = text.slice(0, 260).replace(/\s+\S*$/, "") + "…";
-      quote.textContent = preview;
-      const toggle = el("button", "Show full excerpt");
-      toggle.type = "button";
-      toggle.setAttribute("aria-expanded", "false");
-      toggle.onclick = () => {
-        const expand = toggle.getAttribute("aria-expanded") === "false";
-        quote.textContent = expand ? text : preview;
-        toggle.textContent = expand ? "Show less" : "Show full excerpt";
-        toggle.setAttribute("aria-expanded", String(expand));
-      };
-      card.append(toggle);
-    }
-    list.append(card);
+    card.append(caption, el("blockquote", text));
+    details.append(card);
   }
+  list.append(details);
   reply.append(list);
 }
 

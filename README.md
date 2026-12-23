@@ -19,13 +19,33 @@ Upload multiple PDFs, ask a question, and check the answer against the original 
 | `backend/worker/` | Public Gemini API and usage limits, maintained as a separate Sites Git checkout |
 | `frontend/local/` | HTML, CSS and JavaScript served by FastAPI |
 | `frontend/public/` | Hugging Face static site with browser PDF extraction |
-| `frontend/package*.json` | Pinned PDF.js dependency for refreshing the browser reader |
-| `tests/` | API tests and a synthetic PDF in `fixtures/` |
+| `frontend/ocr.mjs` | Local OCR helper for FastAPI using PDF.js and Tesseract.js |
+| `frontend/public/scan.js` | Browser OCR for the live demo |
+| `tests/` | API tests and synthetic text and image PDFs |
 | `logs/` | Local server logs |
 
 The local web app uses Qdrant. The public demo searches text in the browser
 and sends selected passages to the Worker for Gemini answers. They have
 separate frontends and do not share a document library.
+
+## Try a screenshot question
+
+Upload [ocr.pdf](tests/fixtures/ocr.pdf) and ask **What is the HAVING clause?**
+The first page is a heading. The second contains a screenshot of SQL.
+An example answer is “HAVING filters groups after aggregation. In this
+example, only cities with more than 42 orders are returned.”
+
+**Source:** `ocr.pdf`, pages 1–2. Expand **View supporting excerpts** to
+check the text used in the answer. Only cited pages appear in the summary.
+
+Both versions read selectable text first. Pages without text and image pages
+with fewer than 60 text characters also go through English OCR at upload time.
+Long scans take longer. Check numbers, symbols and handwritten text against
+the original. Screenshots embedded in text-heavy pages may be missed.
+The browser runs OCR locally. AI mode sends relevant text to Gemini through
+the Worker. FastAPI sends extracted text to Gemini for embeddings.
+For an old local index, remove the previous entry and upload the PDF again
+to include OCR. This replaces its indexed data, so keep the original PDF.
 
 ## Follow one question through the local app
 
@@ -52,10 +72,12 @@ so an answer can point back to that page.
 
 Run commands from the project root. Use the existing virtual environment
 or create one with `py -m venv .venv`.
-Install the web dependencies on a fresh machine.
+Install the web dependencies on a fresh machine. Use Node.js 24 and npm
+for the local OCR helper. Keep optional packages enabled for the canvas renderer.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+npm.cmd ci --prefix frontend --ignore-scripts
 ```
 
 Set GEMINI_API_KEY in the root `.env` file using `.env.example` as a template.
@@ -84,11 +106,12 @@ text for embeddings, questions and retrieved passages for answering. Only the
 question is sent for an optional general answer. Model calls may incur charges.
 
 Upload text PDFs up to 15 MiB, 250 pages and 400 chunks each. Unlock encrypted
-files and OCR scans first. Two uploads can run concurrently. Extraction runs in
+files first. Two uploads can run concurrently. Extraction runs in
 worker threads and up to three embedding requests can overlap. Run one server
 worker because concurrency limits and duplicate protection are process-local.
 
-Search returns up to eight passages. The app copies cited lines directly
+Local search retrieves up to eight similar passages and checks the next
+page for examples after highly ranked short titles. The app copies cited lines directly
 from retrieved passages. This cannot guarantee relevance or factual correctness.
 A missed passage may also trigger the general knowledge offer.
 
@@ -102,11 +125,12 @@ Worker source. For your own deployment, create a Sites project and configure
 `DB`. Keep the hosting manifest private. Configure GEMINI_API_KEY as a hosted
 Worker secret. Never publish the project root or a local environment file.
 
-The browser reader is bundled, so normal use requires no npm install.
-To restore the pinned PDF.js files, run these commands from the project root.
+The static demo bundles its PDF reader and OCR engine. Visitors need no
+installation. To restore the browser assets after installing dependencies,
+run these commands from the project root.
 
 ```powershell
-npm.cmd ci --prefix frontend --ignore-scripts --omit=optional
+node frontend/bundle-ocr.mjs
 Copy-Item frontend/node_modules/pdfjs-dist/build/pdf.min.mjs frontend/public/pdf.js
 Copy-Item frontend/node_modules/pdfjs-dist/build/pdf.worker.min.mjs frontend/public/pdf.worker.js
 Copy-Item frontend/node_modules/pdfjs-dist/LICENSE frontend/public/LICENSE

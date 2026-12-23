@@ -2,6 +2,7 @@ import asyncio
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 from unittest.mock import patch, AsyncMock
 from pydantic import ValidationError
 
@@ -11,6 +12,31 @@ from backend import app, gemini, pdf, schemas, vector_store
 
 
 class WorkspaceTests(unittest.TestCase):
+    def test_title_retrieves_example_from_same_pdf(self):
+        async def run():
+            db = AsyncQdrantClient(":memory:")
+            with patch.object(vector_store, "database", return_value=db):
+                doc = uuid4()
+                info = {"id": str(doc), "name": "slides.pdf", "pages": 10, "chunks": 10}
+                chunks = [(1, "HAVING Clause"), (2, "HAVING COUNT(*) > 42")]
+                chunks.extend((i, "Long passage " * 10) for i in range(3, 11))
+                # The example ranks last by similarity but follows the best heading.
+                vectors = [[1., 0.], [-1., 0.]] + [[0., 1.]] * 8
+                await vector_store.save(doc, info, chunks, vectors)
+                passages = await vector_store.search([1., 0.], doc)
+                self.assertEqual(passages[0]["page"], 1)
+                self.assertEqual(passages[-1]["text"], "HAVING COUNT(*) > 42")
+            await db.close()
+        asyncio.run(run())
+
+    def test_ocr_example_on_following_page(self):
+        fixture = Path(__file__).parent / "fixtures" / "ocr.pdf"
+        pages, chunks = pdf.extract(fixture.read_bytes())
+        self.assertEqual(pages, 2)
+        self.assertEqual(chunks[0], (1, "HAVING Clause"))
+        self.assertEqual(chunks[1][0], 2)
+        self.assertIn("HAVING COUNT(*) > 42", chunks[1][1])
+
     def test_pdf_extraction(self):
         fixture = Path(__file__).parent / "fixtures" / "test.pdf"
         pages, chunks = pdf.extract(fixture.read_bytes())

@@ -55,8 +55,6 @@ article{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px 20px;margin:8px
 .source figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:#453383}
 .source figcaption span{background:#eae5ff;padding:2px 8px;border-radius:6px;white-space:nowrap;font-weight:600}
 .source blockquote{margin:10px 0 0;padding-left:10px;border-left:3px solid #b5a6ef;color:#46435a}
-.source button{color:#5836b4;padding:6px 0 0;font-weight:600}
-.source button:hover{text-decoration:underline}
 @media(max-width:720px){
 body{flex-direction:column}
 aside{width:100%;padding:10px 14px;display:grid;grid-template-columns:1fr auto;gap:6px}
@@ -76,3 +74,6 @@ section{padding:12px 5%}
 .note{padding:6px;font-size:10px}
 form{margin-top:4px;padding:10px 14px}
 }
+.source-line{font-size:14px;margin:3px 0}
+.sources summary{cursor:pointer;margin-top:8px;font-size:14px;color:#5836b4}
+.sources summary:hover{text-decoration:underline}

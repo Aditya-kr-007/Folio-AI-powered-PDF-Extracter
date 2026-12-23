@@ -45,7 +45,23 @@ async def search(question_vector, document_id=None):
     )
     if not result.points:
         raise HTTPException(404, "No passages found. Refresh your library.")
-    return [point.payload for point in result.points]
+    # A short slide title often introduces an example on the following page.
+    passages = [point.payload for point in result.points]
+    for heading in passages[:3]:
+        if len(heading["text"]) > 75 or heading["page"] >= heading["pages"]:
+            continue
+        next_page = heading["page"] + 1
+        if any(p["id"] == heading["id"] and p["page"] == next_page for p in passages):
+            continue
+        same_document = match_field("id", heading["id"])
+        same_document.must.append(models.FieldCondition(
+            key="page", match=models.MatchValue(value=next_page)
+        ))
+        rows, _ = await db.scroll(COLLECTION, scroll_filter=same_document, limit=1,
+                                  with_payload=True, with_vectors=False)
+        if rows:
+            passages.append(rows[0].payload)
+    return passages
 
 
 async def contains(document_id):

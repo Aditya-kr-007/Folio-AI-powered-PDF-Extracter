@@ -8,6 +8,7 @@ __pycache__/
 *.log
 *.pdf
 !tests/fixtures/test.pdf
+!tests/fixtures/ocr.pdf
 logs/
 artifacts/
 node_modules/
