@@ -1,8 +1,6 @@
 # Folio — AI-powered PDF Extracter
 
-Upload multiple PDFs, ask a question, and check the answer against the
-original passages and page numbers. Folio offers a separate general
-knowledge answer when the documents lack supporting evidence.
+Upload multiple PDFs, ask a question, and check the answer against the original passages and page numbers. Folio offers a separate general knowledge answer when the documents lack supporting evidence.
 
 [Open the public PDF chat demo](https://aditya-kr-117-folio-pdf-chat.static.hf.space/)
 
