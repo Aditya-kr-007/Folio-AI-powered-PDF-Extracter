@@ -15,6 +15,7 @@ writes = asyncio.Lock()
 def database():
     return AsyncQdrantClient(
         url=os.getenv("QDRANT_URL", "http://127.0.0.1:6333"),
+        api_key=os.getenv("QDRANT_API_KEY") or None,
         timeout=30,
         check_compatibility=False,
     )
