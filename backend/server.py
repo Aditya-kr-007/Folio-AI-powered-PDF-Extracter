@@ -37,7 +37,7 @@ async def protect(request: Request, call_next):
     return response
 
 
-async def provider_failure(request: Request, error: APIError):
+async def provider_failure(request: Request, error: Exception):
     status = getattr(error, "status_code", None)
     logging.warning("Gemini: %s HTTP %s", type(error).__name__, status)
     if isinstance(error, APITimeoutError):

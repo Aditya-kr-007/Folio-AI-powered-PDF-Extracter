@@ -4,14 +4,42 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 from unittest.mock import patch, AsyncMock
-from pydantic import ValidationError
 
+import httpx2
 from fastapi.testclient import TestClient
+from openai import APITimeoutError
+from pydantic import ValidationError
 from qdrant_client import AsyncQdrantClient
 from backend import app, gemini, pdf, schemas, vector_store
 
 
 class WorkspaceTests(unittest.TestCase):
+    def test_gemini_timeout(self):
+        timeout = APITimeoutError(request=httpx2.Request("POST", "https://example.org"))
+        with (
+            patch.object(gemini, "generate", side_effect=timeout),
+            TestClient(app.app, base_url="http://localhost") as client,
+            self.assertLogs(level="WARNING"),
+        ):
+            response = client.post("/api/general", headers={"X-Folio": "1"},
+                                   json={"question": "Example?"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Gemini timed out", response.json()["detail"])
+
+    def test_missing_chunk_payload(self):
+        result = SimpleNamespace(points=[SimpleNamespace(payload=None)])
+        with (
+            patch.object(vector_store, "database") as db,
+            patch.object(vector_store, "library_exists", return_value=True),
+            patch.object(gemini, "embed_question", return_value=[1.0]),
+            TestClient(app.app, base_url="http://localhost") as client,
+        ):
+            db.return_value.query_points = AsyncMock(return_value=result)
+            response = client.post("/api/chat", headers={"X-Folio": "1"},
+                                   json={"question": "Example?"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Missing document metadata", response.json()["detail"])
+
     def test_title_retrieves_example_from_same_pdf(self):
         async def run():
             db = AsyncQdrantClient(":memory:")

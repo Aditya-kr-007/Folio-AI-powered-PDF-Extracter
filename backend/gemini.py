@@ -4,7 +4,8 @@ import os
 from functools import lru_cache
 
 from fastapi import HTTPException
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, omit
+from openai.types.chat import ChatCompletionMessageParam
 
 # Keep at most three Gemini embedding requests in flight across all uploads.
 BATCH_SIZE = 16
@@ -28,18 +29,15 @@ def get_client():
 
 async def generate(system_prompt: str, user_message: str, *, json_mode=False) -> str:
     """The system message sets the rules. The user message contains the task."""
-    messages = [
+    messages: list[ChatCompletionMessageParam] = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_message},
     ]
-    options = {}
-    if json_mode:
-        options["response_format"] = {"type": "json_object"}
 
     reply = await get_client().chat.completions.create(
         model=os.getenv("CHAT_MODEL", "gemini-3.5-flash-lite"),
         messages=messages,
-        **options,
+        response_format={"type": "json_object"} if json_mode else omit,
     )
     if not reply.choices or not reply.choices[0].message.content:
         raise HTTPException(502, "No answer returned. Try rephrasing.")

@@ -20,9 +20,17 @@ def database():
     )
 
 
-def match_field(field, value):
-    condition = models.FieldCondition(key=field, match=models.MatchValue(value=value))
-    return models.Filter(must=[condition])
+def match_fields(**fields: str | int | bool):
+    return models.Filter(must=[
+        models.FieldCondition(key=key, match=models.MatchValue(value=value))
+        for key, value in fields.items()
+    ])
+
+
+def required_payload(point: models.ScoredPoint | models.Record):
+    if not point.payload:
+        raise HTTPException(503, "Missing document metadata in Qdrant.")
+    return point.payload
 
 
 async def library_exists():
@@ -34,7 +42,7 @@ async def search(question_vector, document_id=None):
     db = database()
     selected_pdf = None
     if document_id is not None:
-        selected_pdf = match_field("id", str(document_id))
+        selected_pdf = match_fields(id=str(document_id))
 
     result = await db.query_points(
         COLLECTION,
@@ -46,21 +54,18 @@ async def search(question_vector, document_id=None):
     if not result.points:
         raise HTTPException(404, "No passages found. Refresh your library.")
     # A short slide title often introduces an example on the following page.
-    passages = [point.payload for point in result.points]
+    passages = [required_payload(point) for point in result.points]
     for heading in passages[:3]:
         if len(heading["text"]) > 75 or heading["page"] >= heading["pages"]:
             continue
         next_page = heading["page"] + 1
         if any(p["id"] == heading["id"] and p["page"] == next_page for p in passages):
             continue
-        same_document = match_field("id", heading["id"])
-        same_document.must.append(models.FieldCondition(
-            key="page", match=models.MatchValue(value=next_page)
-        ))
+        same_document = match_fields(id=heading["id"], page=next_page)
         rows, _ = await db.scroll(COLLECTION, scroll_filter=same_document, limit=1,
                                   with_payload=True, with_vectors=False)
         if rows:
-            passages.append(rows[0].payload)
+            passages.append(required_payload(rows[0]))
     return passages
 
 
@@ -102,16 +107,16 @@ async def documents():
     while True:
         rows, offset = await db.scroll(
             COLLECTION, limit=100, offset=offset, with_vectors=False,
-            scroll_filter=match_field("first", True),
+            scroll_filter=match_fields(first=True),
             with_payload=["id", "name", "pages", "chunks"]
         )
-        items.extend(row.payload for row in rows)
+        items.extend(required_payload(row) for row in rows)
         if offset is None:
             return sorted(items, key=lambda x: x["name"].lower())
 
 
 async def delete(document_id):
-    selected_pdf = match_field("id", str(document_id))
+    selected_pdf = match_fields(id=str(document_id))
     async with writes:
         await database().delete(
             COLLECTION,
