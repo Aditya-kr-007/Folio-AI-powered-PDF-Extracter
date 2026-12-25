@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!backend/
+!backend/*.py
+!backend/requirements.txt
+!frontend/
+!frontend/package*.json
+!frontend/local/
+!frontend/local/**
+!frontend/ocr.mjs
+!frontend/public/
+!frontend/public/compat.js
+backend/worker/
+backend/__pycache__/
+frontend/node_modules/
+frontend/public/ocr/

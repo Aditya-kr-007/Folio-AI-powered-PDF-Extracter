@@ -1,5 +1,8 @@
 """Local server settings, request limits and error messages."""
+import base64
 import logging
+import os
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -14,16 +17,36 @@ MAX_PDF_BYTES = 15 * 1024 * 1024
 
 
 def configure(app: FastAPI):
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    hosts = ["localhost", "127.0.0.1"]
+    password = os.getenv("FOLIO_PASSWORD")
+    if os.getenv("RENDER") == "true":
+        for key in ("RENDER_EXTERNAL_HOSTNAME", "FOLIO_PASSWORD", "GEMINI_API_KEY",
+                    "QDRANT_URL", "QDRANT_API_KEY"):
+            if not os.getenv(key, "").strip():
+                raise RuntimeError(f"Missing Render setting: {key}")
+        hosts.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+    if os.getenv("QDRANT_API_KEY") and not os.getenv("QDRANT_URL", "").startswith("https://"):
+        raise RuntimeError("Use an HTTPS QDRANT_URL with QDRANT_API_KEY.")
+    app.state.authorization = (
+        b"Basic " + base64.b64encode(f"folio:{password}".encode()) if password else None
+    )
     app.middleware("http")(protect)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.add_exception_handler(APIError, provider_failure)
     app.add_exception_handler(Exception, failed)
 
 
 async def protect(request: Request, call_next):
+    expected = request.app.state.authorization
+    if expected and request.url.path != "/healthz":
+        supplied = request.headers.get("authorization", "").encode()
+        if not secrets.compare_digest(supplied, expected):
+            return JSONResponse({"detail": "Sign in to Folio."}, 401, headers={
+                "WWW-Authenticate": 'Basic realm="Folio"', "Cache-Control": "no-store"
+            })
     # Require a same-origin script for API access. No cross-origin permissions.
     if request.url.path.startswith("/api/") and request.headers.get("x-folio") != "1":
-        return JSONResponse({"detail": "Open the app on localhost."}, 403)
+        return JSONResponse({"detail": "Open the Folio web app."}, 403)
     if request.method == "POST":
         size = request.headers.get("content-length", "")
         if not size.isdigit() or int(size) > MAX_PDF_BYTES + 65536:

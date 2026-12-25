@@ -11,6 +11,11 @@ app = FastAPI(title="Folio", docs_url=None, redoc_url=None, openapi_url=None)
 server.configure(app)
 
 
+@app.get("/healthz")
+async def health():
+    return {"status": "ok"}
+
+
 @app.post("/api/documents")
 async def upload(file: UploadFile):
     """Read the PDF, split it into chunks, and store their embeddings in Qdrant."""
