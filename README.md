@@ -115,30 +115,6 @@ page for examples after highly ranked short titles. The app copies cited lines d
 from retrieved passages. This cannot guarantee relevance or factual correctness.
 A missed passage may also trigger the general knowledge offer.
 
-## Private deployment on Render
-
-[Deploy Folio to Render](https://render.com/deploy?repo=https://github.com/Aditya-kr-007/Folio-AI-powered-PDF-Extracter)
-
-The Blueprint runs one free Docker web service. FastAPI serves
-`frontend/local` and the API on the same HTTPS origin. The image includes
-Node.js for OCR. Use the default onrender.com address.
-
-1. Create a dedicated [Qdrant Cloud](https://cloud.qdrant.io/) cluster and a
-   database API key with permission to create collections, read and write.
-   Extracted text and embeddings persist there. Local documents do not migrate.
-2. Open the deployment link, grant repository access if requested, and enter
-   `GEMINI_API_KEY`, `QDRANT_URL` (HTTPS cluster endpoint including port 6333)
-   and `QDRANT_API_KEY` in Render. Review the plan and deploy.
-3. In the service's Environment page, reveal the generated `FOLIO_PASSWORD`.
-   Sign in at the service URL with username `folio` and that password.
-4. Upload [test.pdf](tests/fixtures/test.pdf) and ask what the projects include.
-   Check for a flight planner on page 1. The public `/healthz` check only
-   confirms that the app is running. It does not call Gemini or Qdrant.
-
-Keep the login private. Everyone with it can read and delete the whole
-library and spend Gemini quota. Use trusted PDFs only. Large scans can
-exceed the free instance's memory. The existing public demo is independent.
-
 ## Public deployment
 
 Only upload `frontend/public/` to the Hugging Face Space
@@ -171,6 +147,6 @@ node --check backend/worker/worker/index.js
 ```
 
 Tests use in-memory Qdrant and simulated Gemini responses. Keep FastAPI
-private. Before public use add individual accounts, per-user storage isolation, rate
+local. Before public use add authentication, per-user storage isolation, rate
 limits, sandboxed PDF parsing with resource limits, durable job processing,
 HTTPS, restricted persistent Qdrant storage and monitoring.
